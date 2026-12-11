@@ -20,8 +20,7 @@ extends RefCounted
 ## crashes when feedbacks are spammed rapidly or targets are freed mid-tween.
 
 
-class BaselineEntry:
-	extends RefCounted
+class BaselineEntry extends RefCounted:
 	## Tracks one baseline-restored property channel on a single target node.
 	var target_id: int = 0
 	var target: Node = null
@@ -32,8 +31,7 @@ class BaselineEntry:
 	var exit_fn: Callable = Callable()
 
 
-class DeltaEntry:
-	extends RefCounted
+class DeltaEntry extends RefCounted:
 	## Tracks one additive delta-applied channel (e.g. position/rotation kick).
 	var target_id: int = 0
 	var target: Node = null
@@ -51,7 +49,10 @@ var _deltas: Array[DeltaEntry] = []
 ## Starts or restarts a baseline-restored channel on `target_node`.
 ## Returns the original untouched baseline value captured on first activation.
 func begin_channel(
-	target_node: Node, channel_name: StringName, current_value: Variant, restore_callable: Callable
+	target_node: Node,
+	channel_name: StringName,
+	current_value: Variant,
+	restore_callable: Callable
 ) -> Variant:
 	if not is_instance_valid(target_node):
 		return current_value
@@ -88,7 +89,9 @@ func attach_tween(target_node: Node, channel_name: StringName, active_tween: Twe
 
 ## Completes a baseline channel, optionally writing the exact baseline back.
 func complete_channel(
-	target_node: Node, channel_name: StringName, restore_baseline: bool = true
+	target_node: Node,
+	channel_name: StringName,
+	restore_baseline: bool = true
 ) -> void:
 	if not is_instance_valid(target_node):
 		_prune_invalid()
@@ -102,7 +105,9 @@ func complete_channel(
 ## Starts or restarts an additive delta channel (safe for moving characters).
 ## Undoes any leftover offset from an interrupted run before starting fresh.
 func begin_delta_channel(
-	target_node: Node, channel_name: StringName, apply_step_callable: Callable
+	target_node: Node,
+	channel_name: StringName,
+	apply_step_callable: Callable
 ) -> void:
 	if not is_instance_valid(target_node):
 		return
@@ -140,7 +145,9 @@ func attach_delta_tween(target_node: Node, channel_name: StringName, active_twee
 
 ## Moves a delta channel to `next_offset` by applying only `(next_offset - last_delta)`.
 func update_delta_channel(
-	target_node: Node, channel_name: StringName, next_offset: Vector3
+	target_node: Node,
+	channel_name: StringName,
+	next_offset: Vector3
 ) -> void:
 	if not is_instance_valid(target_node):
 		return
@@ -219,10 +226,15 @@ func _finish_baseline_entry(entry: BaselineEntry, restore_baseline: bool) -> voi
 	_kill_tween(entry.tween)
 	entry.tween = null
 	if is_instance_valid(entry.target):
-		if entry.target.tree_exiting.is_connected(entry.exit_fn):
+		var has_exit: bool = (
+			entry.exit_fn.is_valid()
+			and entry.target.tree_exiting.is_connected(entry.exit_fn)
+		)
+		if has_exit:
 			entry.target.tree_exiting.disconnect(entry.exit_fn)
 		if restore_baseline and entry.restore_fn.is_valid():
 			entry.restore_fn.call(entry.baseline)
+	_clear_baseline_refs(entry)
 	_baselines.erase(entry)
 
 
@@ -230,25 +242,44 @@ func _finish_delta_entry(entry: DeltaEntry) -> void:
 	_kill_tween(entry.tween)
 	entry.tween = null
 	if is_instance_valid(entry.target):
-		if entry.target.tree_exiting.is_connected(entry.exit_fn):
+		var has_exit: bool = (
+			entry.exit_fn.is_valid()
+			and entry.target.tree_exiting.is_connected(entry.exit_fn)
+		)
+		if has_exit:
 			entry.target.tree_exiting.disconnect(entry.exit_fn)
 		if entry.last_delta != Vector3.ZERO and entry.apply_step_fn.is_valid():
 			entry.apply_step_fn.call(-entry.last_delta)
-	entry.last_delta = Vector3.ZERO
+	_clear_delta_refs(entry)
 	_deltas.erase(entry)
 
 
 func _evict_baseline_on_exit(entry: BaselineEntry) -> void:
 	_kill_tween(entry.tween)
 	entry.tween = null
+	_clear_baseline_refs(entry)
 	_baselines.erase(entry)
 
 
 func _evict_delta_on_exit(entry: DeltaEntry) -> void:
 	_kill_tween(entry.tween)
 	entry.tween = null
-	entry.last_delta = Vector3.ZERO
+	_clear_delta_refs(entry)
 	_deltas.erase(entry)
+
+
+func _clear_baseline_refs(entry: BaselineEntry) -> void:
+	entry.exit_fn = Callable()
+	entry.restore_fn = Callable()
+	entry.target = null
+	entry.baseline = null
+
+
+func _clear_delta_refs(entry: DeltaEntry) -> void:
+	entry.exit_fn = Callable()
+	entry.apply_step_fn = Callable()
+	entry.target = null
+	entry.last_delta = Vector3.ZERO
 
 
 func _prune_invalid() -> void:
@@ -257,6 +288,7 @@ func _prune_invalid() -> void:
 		var entry: BaselineEntry = _baselines[idx]
 		if not is_instance_valid(entry.target):
 			_kill_tween(entry.tween)
+			_clear_baseline_refs(entry)
 			_baselines.remove_at(idx)
 		idx -= 1
 
@@ -265,6 +297,7 @@ func _prune_invalid() -> void:
 		var entry: DeltaEntry = _deltas[idx]
 		if not is_instance_valid(entry.target):
 			_kill_tween(entry.tween)
+			_clear_delta_refs(entry)
 			_deltas.remove_at(idx)
 		idx -= 1
 

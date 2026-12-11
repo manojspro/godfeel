@@ -74,6 +74,10 @@ func _process(_delta: float) -> void:
 
 func _exit_tree() -> void:
 	reset_all()
+	if _screen_fx != null:
+		_screen_fx.dispose()
+		_screen_fx = null
+	_presets.clear()
 
 
 ## Deterministic unscaled simulation tick (also callable directly by tests).

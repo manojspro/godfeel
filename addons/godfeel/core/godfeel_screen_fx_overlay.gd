@@ -94,6 +94,19 @@ func reset_all() -> void:
 	if is_instance_valid(_fx_layer):
 		_fx_layer.visible = false
 
+## Releases all GPU material references and frees the CanvasLayer on shutdown.
+func dispose() -> void:
+	reset_all()
+	if is_instance_valid(_shader_rect):
+		_shader_rect.material = null
+	_shader_mat = null
+	if is_instance_valid(_fx_layer):
+		_fx_layer.queue_free()
+	_fx_layer = null
+	_flash_rect = null
+	_shader_rect = null
+	_host = null
+
 
 func _ensure_layer() -> bool:
 	if not is_instance_valid(_host) or not _host.is_inside_tree():
